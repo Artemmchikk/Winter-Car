@@ -1,1 +1,54 @@
-
+name: Winter Pass Android
+on:
+  workflow_dispatch:
+    inputs:
+      format:
+        type: choice
+        description: Android output
+        options: [apk, aab]
+        default: apk
+        required: true
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate source and meshes
+        run: python3 Tools/check.py
+      - name: Verify Unity Personal configuration
+        env:
+          LICENSE: ${{ secrets.UNITY_LICENSE }}
+          EMAIL: ${{ secrets.UNITY_EMAIL }}
+          PASS: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          if [[ -z "$LICENSE" || -z "$EMAIL" || -z "$PASS" ]]; then
+            echo "::error::Set UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD in Actions secrets. See README.md."
+            exit 1
+          fi
+      - name: Make space for Android SDK and IL2CPP
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          df -h .
+      - uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          targetPlatform: Android
+          versioning: None
+          buildMethod: PolarBuild.CI
+          customParameters: -polarVersion ${{ github.run_number }} ${{ inputs.format == 'aab' && '-polarBundle' || '' }}
+      - name: Inspect Android package
+        run: python3 Tools/check.py "build/Android/WinterPass.${{ inputs.format }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: WinterPass-${{ inputs.format }}-${{ github.run_number }}
+          path: build/Android/WinterPass.${{ inputs.format }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
